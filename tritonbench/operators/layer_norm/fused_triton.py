@@ -97,7 +97,7 @@ def _layer_norm_bwd_dx_fused(
     for cur_row in tl.range(0, BLOCK_SIZE_M, M_INCREMENT):
         rows = start_row + cur_row + tl.arange(0, M_INCREMENT)
         row_indices = rows * stride
-        row_mask = rows < M
+        row_mask = (rows < M) & (rows < start_row + BLOCK_SIZE_M)
 
         mean = tl.load(Mean + rows, mask=row_mask).to(tl.float32)[:, None]
         rstd = tl.load(Rstd + rows, mask=row_mask).to(tl.float32)[:, None]
@@ -180,7 +180,7 @@ class LayerNorm(torch.autograd.Function):
 
         M, N = x_arg.shape
         NUM_SMS = get_num_sms(x.device)
-        BLOCK_SIZE_M = min(2048, triton.next_power_of_2(M // (8 * NUM_SMS)))
+        BLOCK_SIZE_M = min(2048, triton.next_power_of_2(max(1, M // (8 * NUM_SMS))))
         PARTIAL_SIZE = math.ceil(M / BLOCK_SIZE_M)
 
         # Columnwise stride for reducing partial sums at end, contiguous loads
